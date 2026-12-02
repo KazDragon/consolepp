@@ -40,6 +40,9 @@ struct CONSOLEPP_EXPORT extent final
 /// Construct a console by passing an io_context object. Asynchronous reads
 /// and console size notifications are dispatched through that context.
 /// Serialize calls to the console, including destruction, with its handlers.
+/// On Windows, standard input and output must be attached to a VT-capable
+/// console. Console++ must be the sole reader of its input buffer.
+/// Input and output use UTF-8 bytes.
 /// \code
 /// consolepp::console csl{my_io_context};
 /// \endcode

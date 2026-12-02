@@ -94,9 +94,14 @@ target_sources(consolepp
         include/consolepp/console.hpp
         include/consolepp/core.hpp
         ${CONSOLEPP_GENERATED_VERSION_HEADER}
-
-        src/console.cpp
 )
+
+if (WIN32)
+    target_sources(consolepp PRIVATE src/console_windows.cpp)
+    target_compile_definitions(consolepp PRIVATE NOMINMAX _WIN32_WINNT=0x0A00)
+else()
+    target_sources(consolepp PRIVATE src/console.cpp)
+endif()
 
 target_link_libraries(consolepp
     PUBLIC
