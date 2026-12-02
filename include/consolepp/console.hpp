@@ -2,11 +2,13 @@
 
 #include "consolepp/core.hpp"
 
-#include <boost/asio.hpp>
+#include <boost/asio/io_context.hpp>
 #include <boost/signals2.hpp>
 
 #include <concepts>  // IWYU pragma: keep
+#include <functional>
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 namespace consolepp {
@@ -35,11 +37,9 @@ struct CONSOLEPP_EXPORT extent final
 /// A class that represents a console.
 ///
 /// \par Usage
-/// Construct a console by passing an io_context object.  All reading and
-/// writing to the console will be performed in this context, along with
-/// any signal handling required for e.g. console size change notifications,
-/// and will thus occur only on threads where the io_context object is
-/// running.
+/// Construct a console by passing an io_context object. Asynchronous reads
+/// and console size notifications are dispatched through that context.
+/// Serialize calls to the console, including destruction, with its handlers.
 /// \code
 /// consolepp::console csl{my_io_context};
 /// \endcode
@@ -114,21 +114,29 @@ public:
     //* =====================================================================
     /// \brief Read from the console, with the data being forwarded to the
     /// passed continuation.
+    /// Only one read may be pending. A second pending read throws
+    /// std::logic_error. EOF, a read error, or close completes a pending read
+    /// with an empty span and leaves the console closed.
+    /// Destruction discards outstanding completions.
     //* =====================================================================
     template <class ReadContinuation>
         requires(std::invocable<ReadContinuation, bytes>)
     void async_read(ReadContinuation &&read_continuation)
     {
-        stream_.async_read_some(
-            boost::asio::buffer(read_buffer_, read_buffer_.size()),
-            [this,
-             read_continuation =
-                 std::forward<ReadContinuation>(read_continuation)](
-                boost::system::error_code const &ec,
-                std::size_t bytes_transferred) {
-                read_continuation(
-                    bytes{read_buffer_.data(), bytes_transferred});
+        if constexpr (
+            std::is_copy_constructible_v<std::decay_t<ReadContinuation>>)
+        {
+            start_read(std::forward<ReadContinuation>(read_continuation));
+        }
+        else
+        {
+            auto continuation =
+                std::make_shared<std::decay_t<ReadContinuation>>(
+                    std::forward<ReadContinuation>(read_continuation));
+            start_read([continuation = std::move(continuation)](bytes data) {
+                std::invoke(*continuation, data);
             });
+        }
     }
 
     //* =====================================================================
@@ -152,11 +160,10 @@ public:
     boost::signals2::signal<void()> on_size_changed;  // NOLINT
 
 private:
-    struct impl;
-    std::unique_ptr<impl> pimpl_;
+    void start_read(std::function<void(bytes)> continuation);
 
-    boost::asio::posix::stream_descriptor stream_;
-    byte_storage read_buffer_;
+    struct impl;
+    std::shared_ptr<impl> pimpl_;
 };
 
 }  // namespace consolepp
