@@ -56,7 +56,7 @@ if (${CONSOLEPP_WITH_TESTS})
 endif()
 
 # Console++ requires at least Boost 1.69.
-find_package(Boost 1.69.0 REQUIRED)
+find_package(Boost CONFIG 1.69.0 REQUIRED)
 
 # GTest imported targets depend on Threads::Threads in this toolchain.
 find_package(Threads REQUIRED)
