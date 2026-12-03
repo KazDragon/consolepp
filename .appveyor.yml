@@ -1,0 +1,28 @@
+image: Visual Studio 2022
+
+# Match the branch filter in the GitHub Actions build.
+branches:
+  only:
+    - master
+
+platform: x64
+
+configuration:
+  - Debug
+  - Release
+
+environment:
+  VCPKG_ROOT: C:\Tools\vcpkg
+
+install:
+  - ps: |
+      $registry = Get-Content vcpkg-configuration.json -Raw | ConvertFrom-Json
+      git -C "$env:VCPKG_ROOT" fetch origin $registry.'default-registry'.baseline
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+build_script:
+  - cmake -S . -B build -G "Visual Studio 17 2022" -A %PLATFORM% "-DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=%PLATFORM%-windows -DCONSOLEPP_WITH_TESTS=ON
+  - cmake --build build --config %CONFIGURATION% --parallel
+
+test_script:
+  - ctest --test-dir build -C %CONFIGURATION% --output-on-failure --no-tests=error
